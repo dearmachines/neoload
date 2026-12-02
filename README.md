@@ -199,7 +199,7 @@ neoload detects agents by looking for their config directories:
 
 ## Dependencies
 
-3 direct, 17 indirect — split between third-party and Go extended stdlib.
+4 direct, 16 indirect — split between third-party and Go extended stdlib.
 
 ### Third-party
 
@@ -209,7 +209,7 @@ neoload detects agents by looking for their config directories:
 | [lipgloss v2](https://charm.land/lipgloss/v2) | direct | Terminal styling and table output |
 | pflag | indirect | Flag parsing (cobra) |
 | mousetrap | indirect | Windows signal handling (cobra) |
-| colorprofile | indirect | Terminal color profile detection (lipgloss) |
+| [colorprofile](https://github.com/charmbracelet/colorprofile) | direct | Terminal color profile detection and ANSI downsampling |
 | ultraviolet | indirect | Terminal rendering primitives (lipgloss) |
 | x/ansi | indirect | ANSI escape sequence handling (lipgloss) |
 | x/term (charm) | indirect | Terminal capabilities (lipgloss) |

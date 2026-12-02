@@ -10,6 +10,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
+	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/term"
 )
 
@@ -17,8 +18,52 @@ import (
 var Out io.Writer = os.Stdout
 var Err io.Writer = os.Stderr
 
-// Styled output goes through lipgloss.Fprint*, which downsamples or strips
-// ANSI sequences to match the color profile of the destination writer.
+// detectProfile is swapped out in tests.
+var detectProfile = colorprofile.Detect
+
+var (
+	profileMu sync.Mutex
+	profiles  = map[*os.File]colorprofile.Profile{}
+)
+
+// styled wraps w so that ANSI sequences are downsampled, or stripped
+// entirely, to match what w supports. All styled output must go through it.
+func styled(w io.Writer) io.Writer {
+	return &colorprofile.Writer{Forward: w, Profile: profileFor(w)}
+}
+
+// profileFor returns the color profile for w. Detection can shell out to
+// `tmux info`, so the result is cached per file rather than repeated on every
+// write.
+func profileFor(w io.Writer) colorprofile.Profile {
+	if colorDisabled() {
+		return colorprofile.NoTTY
+	}
+	f, ok := w.(*os.File)
+	if !ok {
+		return detectProfile(w, os.Environ())
+	}
+	profileMu.Lock()
+	defer profileMu.Unlock()
+	p, ok := profiles[f]
+	if !ok {
+		p = detectProfile(f, os.Environ())
+		profiles[f] = p
+	}
+	return p
+}
+
+// colorDisabled reports whether the user opted out of styled output: any
+// non-empty NO_COLOR, or CLICOLOR=0 unless CLICOLOR_FORCE overrides it.
+// Opting out removes all ANSI styling, text decoration included.
+func colorDisabled() bool {
+	if os.Getenv("NO_COLOR") != "" {
+		return true
+	}
+	force := os.Getenv("CLICOLOR_FORCE")
+	forced := force != "" && force != "0"
+	return os.Getenv("CLICOLOR") == "0" && !forced
+}
 
 // Info prints an informational message to stdout.
 func Info(format string, args ...any) {
@@ -29,14 +74,14 @@ func Info(format string, args ...any) {
 func Success(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	prefix := lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true).Render("✓")
-	lipgloss.Fprintf(Out, "%s %s\n", prefix, msg)
+	fmt.Fprintf(styled(Out), "%s %s\n", prefix, msg)
 }
 
 // Error prints an error message with a red ✗ prefix to stderr.
 func Error(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	prefix := lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true).Render("✗")
-	lipgloss.Fprintf(Err, "%s %s\n", prefix, msg)
+	fmt.Fprintf(styled(Err), "%s %s\n", prefix, msg)
 }
 
 // Table renders a bordered table with a styled header.
@@ -65,7 +110,7 @@ func Table(headers []string, rows [][]string) {
 		t = t.Width(w)
 	}
 
-	lipgloss.Fprintln(Out, t.String())
+	fmt.Fprintln(styled(Out), t.String())
 }
 
 var (
@@ -77,8 +122,8 @@ var (
 
 // RenderInlineMd renders inline markdown formatting (bold, italic, code, links)
 // as ANSI-styled text for terminal display. The result always carries ANSI
-// sequences; print it with Table or lipgloss.Fprint* so they are stripped
-// when the destination is not a color terminal.
+// sequences; print it with Table so they are stripped when the destination is
+// not a color terminal.
 func RenderInlineMd(s string) string {
 	boldStyle := lipgloss.NewStyle().Bold(true)
 	italicStyle := lipgloss.NewStyle().Italic(true)
@@ -137,6 +182,7 @@ func (s *Spinner) animate(msg string) {
 	defer ticker.Stop()
 
 	spinStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
+	out := styled(Out)
 
 	for {
 		select {
@@ -144,7 +190,7 @@ func (s *Spinner) animate(msg string) {
 			fmt.Fprintf(Out, "\r\033[K")
 			return
 		case <-ticker.C:
-			lipgloss.Fprintf(Out, "\r%s %s", spinStyle.Render(frames[i%len(frames)]), msg)
+			fmt.Fprintf(out, "\r%s %s", spinStyle.Render(frames[i%len(frames)]), msg)
 			i++
 		}
 	}
