@@ -50,7 +50,7 @@ mv neoload /usr/local/bin/
 
 Available binaries: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`, `windows-amd64.exe`
 
-**Build with Go** (requires Go 1.22+):
+**Build with Go** (requires Go 1.26+):
 
 ```bash
 git clone https://github.com/dearmachines/neoload.git
@@ -199,25 +199,27 @@ neoload detects agents by looking for their config directories:
 
 ## Dependencies
 
-3 direct, 14 indirect — split between third-party and Go extended stdlib.
+3 direct, 17 indirect — split between third-party and Go extended stdlib.
 
 ### Third-party
 
 | Module | Type | Purpose |
 |--------|------|---------|
 | [cobra](https://github.com/spf13/cobra) | direct | CLI framework (commands, flags, help) |
-| [lipgloss](https://github.com/charmbracelet/lipgloss) | direct | Terminal styling and table output |
+| [lipgloss v2](https://charm.land/lipgloss/v2) | direct | Terminal styling and table output |
 | pflag | indirect | Flag parsing (cobra) |
 | mousetrap | indirect | Windows signal handling (cobra) |
 | colorprofile | indirect | Terminal color profile detection (lipgloss) |
+| ultraviolet | indirect | Terminal rendering primitives (lipgloss) |
 | x/ansi | indirect | ANSI escape sequence handling (lipgloss) |
-| x/cellbuf | indirect | Cell-based terminal buffer (lipgloss) |
 | x/term (charm) | indirect | Terminal capabilities (lipgloss) |
-| termenv | indirect | Terminal environment detection (lipgloss) |
+| x/termios | indirect | Terminal I/O settings (lipgloss) |
+| x/windows | indirect | Windows console support (lipgloss) |
+| displaywidth | indirect | Display width calculation (lipgloss) |
+| uax29 | indirect | Unicode text segmentation (lipgloss) |
 | go-colorful | indirect | Color manipulation (lipgloss) |
-| go-isatty | indirect | TTY detection (lipgloss) |
 | go-runewidth | indirect | Character width calculation (lipgloss) |
-| go-osc52 | indirect | OSC52 clipboard support (lipgloss) |
+| cancelreader | indirect | Cancelable input reads (lipgloss) |
 | uniseg | indirect | Unicode segmentation (lipgloss) |
 | terminfo | indirect | Terminal info database (lipgloss) |
 
@@ -226,6 +228,7 @@ neoload detects agents by looking for their config directories:
 | Module | Type | Purpose |
 |--------|------|---------|
 | [x/term](https://pkg.go.dev/golang.org/x/term) | direct | Terminal width detection |
+| x/sync | indirect | Concurrency primitives (lipgloss) |
 | x/sys | indirect | Low-level OS primitives (x/term) |
 
 ---

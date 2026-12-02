@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/lipgloss/table"
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/table"
 	"golang.org/x/term"
 )
 
@@ -17,13 +17,8 @@ import (
 var Out io.Writer = os.Stdout
 var Err io.Writer = os.Stderr
 
-func outRenderer() *lipgloss.Renderer {
-	return lipgloss.NewRenderer(Out)
-}
-
-func errRenderer() *lipgloss.Renderer {
-	return lipgloss.NewRenderer(Err)
-}
+// Styled output goes through lipgloss.Fprint*, which downsamples or strips
+// ANSI sequences to match the color profile of the destination writer.
 
 // Info prints an informational message to stdout.
 func Info(format string, args ...any) {
@@ -33,17 +28,15 @@ func Info(format string, args ...any) {
 // Success prints a success message with a green ✓ prefix.
 func Success(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	r := outRenderer()
-	prefix := r.NewStyle().Foreground(lipgloss.Color("2")).Bold(true).Render("✓")
-	fmt.Fprintf(Out, "%s %s\n", prefix, msg)
+	prefix := lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Bold(true).Render("✓")
+	lipgloss.Fprintf(Out, "%s %s\n", prefix, msg)
 }
 
 // Error prints an error message with a red ✗ prefix to stderr.
 func Error(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	r := errRenderer()
-	prefix := r.NewStyle().Foreground(lipgloss.Color("1")).Bold(true).Render("✗")
-	fmt.Fprintf(Err, "%s %s\n", prefix, msg)
+	prefix := lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true).Render("✗")
+	lipgloss.Fprintf(Err, "%s %s\n", prefix, msg)
 }
 
 // Table renders a bordered table with a styled header.
@@ -52,16 +45,15 @@ func Table(headers []string, rows [][]string) {
 		return
 	}
 
-	r := outRenderer()
-	headerStyle := r.NewStyle().Bold(true).Foreground(lipgloss.Color("245")).PaddingLeft(1).PaddingRight(1)
-	cellStyle := r.NewStyle().PaddingLeft(1).PaddingRight(1)
+	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("245")).PaddingLeft(1).PaddingRight(1)
+	cellStyle := lipgloss.NewStyle().PaddingLeft(1).PaddingRight(1)
 
 	t := table.New().
 		Headers(headers...).
 		Rows(rows...).
 		Border(lipgloss.NormalBorder()).
 		BorderRow(true).
-		BorderStyle(r.NewStyle().Foreground(lipgloss.Color("238"))).
+		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("238"))).
 		StyleFunc(func(row, col int) lipgloss.Style {
 			if row == table.HeaderRow {
 				return headerStyle
@@ -73,7 +65,7 @@ func Table(headers []string, rows [][]string) {
 		t = t.Width(w)
 	}
 
-	fmt.Fprintln(Out, t.String())
+	lipgloss.Fprintln(Out, t.String())
 }
 
 var (
@@ -84,12 +76,13 @@ var (
 )
 
 // RenderInlineMd renders inline markdown formatting (bold, italic, code, links)
-// as ANSI-styled text for terminal display.
+// as ANSI-styled text for terminal display. The result always carries ANSI
+// sequences; print it with Table or lipgloss.Fprint* so they are stripped
+// when the destination is not a color terminal.
 func RenderInlineMd(s string) string {
-	r := outRenderer()
-	boldStyle := r.NewStyle().Bold(true)
-	italicStyle := r.NewStyle().Italic(true)
-	codeStyle := r.NewStyle().Foreground(lipgloss.Color("203"))
+	boldStyle := lipgloss.NewStyle().Bold(true)
+	italicStyle := lipgloss.NewStyle().Italic(true)
+	codeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("203"))
 
 	// Order matters: code first, then bold (** before *), then italic, then links.
 	s = reCode.ReplaceAllStringFunc(s, func(m string) string {
@@ -143,8 +136,7 @@ func (s *Spinner) animate(msg string) {
 	ticker := time.NewTicker(80 * time.Millisecond)
 	defer ticker.Stop()
 
-	r := outRenderer()
-	spinStyle := r.NewStyle().Foreground(lipgloss.Color("5"))
+	spinStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
 
 	for {
 		select {
@@ -152,7 +144,7 @@ func (s *Spinner) animate(msg string) {
 			fmt.Fprintf(Out, "\r\033[K")
 			return
 		case <-ticker.C:
-			fmt.Fprintf(Out, "\r%s %s", spinStyle.Render(frames[i%len(frames)]), msg)
+			lipgloss.Fprintf(Out, "\r%s %s", spinStyle.Render(frames[i%len(frames)]), msg)
 			i++
 		}
 	}
