@@ -2,8 +2,12 @@ package ui
 
 import (
 	"bytes"
+	"io"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/colorprofile"
 )
 
 func TestInfo(t *testing.T) {
@@ -172,5 +176,93 @@ func TestStartSpinnerNonTTY(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, "loading...") {
 		t.Errorf("spinner should print static message for non-TTY, got: %s", out)
+	}
+}
+
+// forceColorTTY makes color detection treat any writer as a truecolor
+// terminal, so tests can observe styling without a real TTY.
+func forceColorTTY(t *testing.T) {
+	t.Helper()
+	t.Setenv("TTY_FORCE", "1")
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("COLORTERM", "truecolor")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CLICOLOR", "")
+	t.Setenv("CLICOLOR_FORCE", "")
+}
+
+func renderAll(t *testing.T) string {
+	t.Helper()
+	var buf bytes.Buffer
+	Out, Err = &buf, &buf
+	t.Cleanup(func() { Out, Err = nil, nil })
+
+	Success("done")
+	Error("bad")
+	Table([]string{"NAME", "DESC"}, [][]string{{"foo", RenderInlineMd("**bold** `code`")}})
+	return buf.String()
+}
+
+func TestStyledOutputOnColorTerminal(t *testing.T) {
+	forceColorTTY(t)
+	if out := renderAll(t); !strings.Contains(out, "\x1b[") {
+		t.Errorf("expected ANSI styling on a color terminal, got: %q", out)
+	}
+}
+
+func TestColorOptOutEmitsNoANSI(t *testing.T) {
+	tests := []struct{ name, key, value string }{
+		{"NO_COLOR=1", "NO_COLOR", "1"},
+		{"NO_COLOR=yes", "NO_COLOR", "yes"},
+		{"CLICOLOR=0", "CLICOLOR", "0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			forceColorTTY(t)
+			t.Setenv(tt.key, tt.value)
+			out := renderAll(t)
+			if strings.Contains(out, "\x1b") {
+				t.Errorf("expected ANSI-free output, got: %q", out)
+			}
+			for _, want := range []string{"✓ done", "✗ bad", "foo", "bold", "code"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("output %q should contain %q", out, want)
+				}
+			}
+		})
+	}
+}
+
+func TestCLIColorForceOverridesCLIColorZero(t *testing.T) {
+	forceColorTTY(t)
+	t.Setenv("CLICOLOR", "0")
+	t.Setenv("CLICOLOR_FORCE", "1")
+	if out := renderAll(t); !strings.Contains(out, "\x1b[") {
+		t.Errorf("CLICOLOR_FORCE=1 should keep styling, got: %q", out)
+	}
+}
+
+func TestColorProfileDetectedOncePerFile(t *testing.T) {
+	forceColorTTY(t)
+	f, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	calls := 0
+	orig := detectProfile
+	detectProfile = func(w io.Writer, env []string) colorprofile.Profile {
+		calls++
+		return orig(w, env)
+	}
+	Out = f
+	t.Cleanup(func() { Out = nil; detectProfile = orig })
+
+	for range 5 {
+		Success("frame")
+	}
+	if calls != 1 {
+		t.Errorf("color profile detected %d times for one file, want 1", calls)
 	}
 }
